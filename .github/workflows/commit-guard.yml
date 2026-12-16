@@ -1,0 +1,26 @@
+# commit-guard (MAN-242): only allowed author/committer names, no co-author lines.
+# Make it blocking with a ruleset that requires the "commit-guard" status check.
+name: commit-guard
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+jobs:
+  commit-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check commit identities and co-author lines
+        run: sh .github/commit-guard/check.sh
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

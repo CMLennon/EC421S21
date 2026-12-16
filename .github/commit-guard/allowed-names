@@ -1,0 +1,8 @@
+# Allowed author/committer names, one per line.
+# Matching is case-insensitive and ignores spaces, dots, hyphens and underscores,
+# so "C. M. Lennon", "CMLennon", "cm-lennon" all match "cmlennon".
+clennon
+cmlennon
+connorlennon
+connormlennon
+clennon-tacomapower

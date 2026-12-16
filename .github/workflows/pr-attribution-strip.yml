@@ -1,0 +1,37 @@
+# pr-attribution-strip (MAN-301): Mandaconda default for every repo it works in.
+# Removes Claude attribution lines ("Generated with Claude Code" footers,
+# Co-authored-by trailers, claude.ai/code links) from a PR description whenever
+# the PR is opened, edited, reopened or pushed to. Self-contained: no checkout,
+# never runs PR code, so pull_request_target is safe and also covers fork PRs.
+# Edits made with GITHUB_TOKEN don't trigger new runs, so this can't loop.
+# Pattern source: ~/.git-hooks/ci/check.sh (COAUTHOR_RE). Re-run deploy-pr-strip.sh after changing it.
+name: pr-attribution-strip
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  pull-requests: write
+jobs:
+  strip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Strip attribution from PR description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RE: '^[[:space:]]*co[-_ ]?authored[-_ ]?by[[:space:]]*:|^[[:space:]]*co[-_ ]?author[[:space:]]*:|^[[:space:]]*[a-z][a-z_-]*[-_ ]by[[:space:]]*:.*(claude|anthropic)|(generated|created|written|made|built|authored)[[:space:]]+(with|by|using|via)[^a-z0-9]*(anthropic[^a-z0-9]*s?[^a-z0-9]+)?claude|^[^a-z0-9]*(authored|written|created|co-written)[[:space:]]+by[[:space:]]+claude|claude[.]com/claude-code|claude[.]ai/code|noreply@anthropic[.]com'
+        run: |
+          set -eu
+          gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' | tr -d '\r' > old.txt
+          awk -v re="$RE" '
+            { if (tolower($0) ~ re) next; lines[++n]=$0 }
+            END { while (n>0 && lines[n] ~ /^[[:space:]]*$/) n--; for (i=1;i<=n;i++) print lines[i] }
+          ' old.txt > new.txt
+          if cmp -s old.txt new.txt || [ "$(cat old.txt)" = "$(cat new.txt)" ]; then
+            echo "PR #$PR has no attribution lines"; exit 0
+          fi
+          jq -Rs '{body: .}' < new.txt | gh api -X PATCH "repos/$REPO/pulls/$PR" --input - > /dev/null
+          echo "Removed attribution lines from PR #$PR:"
+          awk -v re="$RE" 'tolower($0) ~ re { print "  - " $0 }' old.txt
